@@ -1,76 +1,157 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pemasang Jurnal Mengajar</title>
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pasang Jurnal Mengajar</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
 <style>
-:root{color-scheme:light dark;--bg:#f3f6f5;--fg:#14282b;--card:#fff;--a:#0f6b63;--line:#cfdcd9}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1c1e;--fg:#e6f0ee;--card:#17292c;--a:#3aa89c;--line:#2c4548}}
-body{font:16px/1.6 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:32rem;margin:auto;padding:24px 16px}
-a{color:var(--a)}button{font:inherit;font-weight:700;width:100%;padding:12px;border:0;border-radius:8px;background:var(--a);color:#fff;cursor:pointer}
-button:disabled{opacity:.45}ol#s{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 12px 12px 36px}
-.run{font-weight:700}.ok::after{content:" ✓";color:var(--a)}#out{overflow-wrap:anywhere}label{display:block;margin:16px 0}
+body{font:16px/1.5 system-ui,sans-serif;background:#eef3f8;color:#14283c;max-width:32rem;margin:auto;padding:24px}
+button{width:100%;padding:16px;border:0;border-radius:10px;background:#1b4f8a;color:#fff;font:600 1rem system-ui}
+button:disabled{opacity:.5}ol{background:#fff;padding:16px 16px 16px 40px;border-radius:10px}
+.ok::after{content:" ✓";color:#157347}.on{font-weight:700}#msg{overflow-wrap:anywhere}
 </style></head><body>
 <h1>Pasang Jurnal Mengajar</h1>
 <p>Database dan aplikasi dibuat otomatis di akun Google Anda.</p>
-<label><input type="checkbox" id="c"> Saya sudah menyalakan <a href="https://script.google.com/home/usersettings" target="_blank" rel="noopener">Google Apps Script API</a> (cukup sekali per akun)</label>
-<button id="b" disabled>Login Google dan pasang</button>
-<ol id="s"><li>Login Google</li><li>Membuat database</li><li>Membuat proyek aplikasi</li><li>Mengunggah kode</li><li>Menerbitkan link</li></ol>
-<div id="out" role="status"></div>
-<script src="https://accounts.google.com/gsi/client" async></script>
-<script>
-// GANTI dengan OAuth Client ID milik Anda (lihat PANDUAN.md)
-const CLIENT_ID = '357383613420-3enj6m0qvbtb7ic852si5ro6fecc8ba6.apps.googleusercontent.com';
-const SCOPES = ['drive.file','script.projects','script.deployments'].map(s=>'https://www.googleapis.com/auth/'+s).join(' ');
-const API = 'https://script.googleapis.com/v1/projects';
-const $ = id => document.getElementById(id), li = document.querySelectorAll('#s li');
-let token; const state = {}; // disimpan agar "coba lagi" tidak membuat file ganda
-const masalah = location.protocol === 'file:' ? 'Halaman ini dibuka langsung dari komputer. Buka lewat alamat hosting (https://...) atau http://localhost.'
-  : CLIENT_ID.startsWith('ISI_') ? 'Client ID belum diisi di index.html. Lihat PANDUAN.md.' : '';
-$('out').textContent = masalah;
-$('c').onchange = () => $('b').disabled = !$('c').checked || !!masalah;
+<p><label><input type="checkbox" id="cek"> Saya sudah menyalakan <a href="https://script.google.com/home/usersettings" target="_blank">Google Apps Script API</a></label></p>
+<button id="go">Login Google dan pasang</button>
+<ol id="steps"><li>Login Google</li><li>Membuat database</li><li>Membuat proyek aplikasi</li><li>Mengunggah kode</li><li>Menerbitkan link</li></ol>
+<p id="msg" role="status"></p>
 
-async function api(url, method, body){
-  const r = await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const j = await r.json();
-  if(!r.ok) throw new Error(j.error.message);
+<script type="text/plain" id="code">
+const DB='__DB__';
+function doGet(){return HtmlService.createHtmlOutputFromFile('Index').setTitle('Jurnal Mengajar').addMetaTag('viewport','width=device-width,initial-scale=1');}
+function sheet_(n,h){const s=SpreadsheetApp.openById(DB);let t=s.getSheetByName(n);if(!t){t=s.insertSheet(n);t.appendRow(h);}return t;}
+function siswa_(){return sheet_('Siswa',['Kelas','Nama']);}
+function jurnal_(){return sheet_('Jurnal',['Tanggal','Kelas','Mapel','Materi','Sakit','Izin','Alpa','Catatan']);}
+function rows_(t){return t.getDataRange().getDisplayValues().slice(1);}
+function getData(){return {siswa:rows_(siswa_()),jurnal:rows_(jurnal_())};}
+function safe_(v){return "'"+String(v||'');}
+function addSiswa(kelas,teks){
+  const r=teks.split('\n').map(x=>x.trim()).filter(String).map(n=>[safe_(kelas),safe_(n)]);
+  if(r.length){const t=siswa_();t.getRange(t.getLastRow()+1,1,r.length,2).setValues(r);}
+  return getData();
+}
+function addJurnal(row){
+  const l=LockService.getScriptLock();l.waitLock(10000);
+  try{jurnal_().appendRow(row.map(safe_));}finally{l.releaseLock();}
+  return getData();
+}
+</script>
+
+<script type="text/plain" id="ui">
+<!doctype html><html><head><base target="_top">
+<style>
+body{font:16px system-ui;margin:0 auto;max-width:720px;padding:16px;color:#14283c}
+input,select,textarea,button{font:inherit;padding:10px;margin:4px 0;box-sizing:border-box}
+input,textarea{width:100%}button{background:#1b4f8a;color:#fff;border:0;border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #888;padding:4px}
+.s{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ddd}
+h2{margin-top:28px}@media print{.no{display:none}}
+</style></head><body>
+<div class="no">
+<h2>Tulis jurnal</h2>
+<input type="date" id="tgl">
+<input id="kelas" list="dk" placeholder="Kelas, mis. 4A"><datalist id="dk"></datalist>
+<input id="mapel" placeholder="Mata pelajaran">
+<textarea id="materi" placeholder="Materi / kegiatan"></textarea>
+<div id="absen"></div>
+<textarea id="catatan" placeholder="Catatan"></textarea>
+<button id="simpan">Simpan jurnal</button>
+<details><summary>Tambah siswa</summary>
+<p>Isi kolom Kelas di atas, lalu tulis satu nama per baris.</p>
+<textarea id="nama" rows="6"></textarea><button id="tambah">Simpan siswa</button></details>
+<p id="info" role="status">Memuat...</p>
+</div>
+<h2>Rekap bulanan</h2>
+<input type="month" id="bln" class="no"><button class="no" onclick="window.print()">Cetak / simpan PDF</button>
+<table id="rekap"></table>
+<p>Kepala Sekolah,<span style="float:right">Guru,</span></p><br><br><p>(....................)<span style="float:right">(....................)</span></p>
+<script>
+const $=id=>document.getElementById(id);let D={siswa:[],jurnal:[]};
+const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString();
+$('tgl').value=now.slice(0,10);$('bln').value=now.slice(0,7);
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e;}
+function absen(){
+  $('absen').replaceChildren(...D.siswa.filter(s=>s[0]===$('kelas').value).map(s=>{
+    const d=el('div','');d.className='s';const p=document.createElement('select');p.dataset.n=s[1];
+    ['Hadir','Sakit','Izin','Alpa'].forEach(o=>p.add(new Option(o)));
+    d.append(el('span',s[1]),p);return d;}));
+}
+function rekap(){
+  const head=['Tanggal','Kelas','Mapel','Materi','Sakit','Izin','Alpa','Catatan'];
+  const rows=D.jurnal.filter(r=>r[0].startsWith($('bln').value)).sort((a,b)=>a[0].localeCompare(b[0]));
+  $('rekap').replaceChildren(...[head,...rows].map((r,i)=>{const tr=el('tr','');r.forEach(c=>tr.append(el(i?'td':'th',c)));return tr;}));
+}
+function show(d){D=d;$('dk').replaceChildren(...[...new Set(d.siswa.map(s=>s[0]))].map(k=>new Option(k)));absen();rekap();$('info').textContent='';}
+function call(fn,done,...a){
+  $('info').textContent='Menyimpan...';$('simpan').disabled=$('tambah').disabled=true;
+  const end=()=>$('simpan').disabled=$('tambah').disabled=false;
+  google.script.run.withSuccessHandler(d=>{end();show(d);done();})
+   .withFailureHandler(e=>{end();$('info').textContent='Gagal: '+e.message;})[fn](...a);
+}
+$('kelas').onchange=absen;$('bln').onchange=rekap;
+$('simpan').onclick=()=>{
+  if(!$('kelas').value||!$('materi').value){$('info').textContent='Isi kelas dan materi.';return;}
+  const pick=v=>[...$('absen').querySelectorAll('select')].filter(s=>s.value===v).map(s=>s.dataset.n).join(', ');
+  call('addJurnal',()=>{$('materi').value=$('catatan').value='';$('info').textContent='Jurnal tersimpan.';},
+   [$('tgl').value,$('kelas').value,$('mapel').value,$('materi').value,pick('Sakit'),pick('Izin'),pick('Alpa'),$('catatan').value]);
+};
+$('tambah').onclick=()=>call('addSiswa',()=>{$('nama').value='';$('info').textContent='Siswa tersimpan.';},$('kelas').value,$('nama').value);
+call('getData',()=>{});
+<\/script></body></html>
+</script>
+
+<script>
+// ISI dengan OAuth Client ID (jenis Web application) milik Anda
+const CLIENT_ID='ISI_CLIENT_ID.apps.googleusercontent.com';
+const SCOPE=['drive.file','script.projects','script.deployments'].map(s=>'https://www.googleapis.com/auth/'+s).join(' ');
+const $=id=>document.getElementById(id), KEY='jurnalPasang';
+let token;
+const read=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}};
+const save=v=>{try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}};
+const step=(n)=>[...$('steps').children].forEach((li,i)=>li.className=i<n?'ok':i===n?'on':'');
+async function api(url,body,method='POST'){
+  const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.error?.message||r.status);
   return j;
 }
-async function file(path){
-  const r = await fetch(path); if(!r.ok) throw new Error('File '+path+' tidak ditemukan'); return r.text();
-}
-async function step(i, fn){ li[i].className='run'; await fn(); li[i].className='ok'; }
-
 async function install(){
-  await step(0, async()=>{});
-  await step(1, async()=>{
-    state.sheet ||= await api('https://sheets.googleapis.com/v4/spreadsheets','POST',{properties:{title:'DB - Jurnal Mengajar',timeZone:'Asia/Jakarta'}});
-  });
-  await step(2, async()=>{
-    state.project ||= await api(API,'POST',{title:'Jurnal Mengajar',parentId:state.sheet.spreadsheetId});
-  });
-  const url = API+'/'+state.project?.scriptId;
-  await step(3, async()=>{
-    const manifest = {timeZone:'Asia/Jakarta',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
-      oauthScopes:['https://www.googleapis.com/auth/spreadsheets.currentonly'],
-      webapp:{executeAs:'USER_DEPLOYING',access:'MYSELF'}};
-    await api(url+'/content','PUT',{files:[
-      {name:'appsscript',type:'JSON',source:JSON.stringify(manifest)},
-      {name:'Code',type:'SERVER_JS',source:await file('app/Code.gs')},
-      {name:'Index',type:'HTML',source:await file('app/Index.html')}]});
-  });
-  await step(4, async()=>{
-    const v = await api(url+'/versions','POST',{description:'Versi awal'});
-    const d = await api(url+'/deployments','POST',{versionNumber:v.versionNumber,manifestFileName:'appsscript',description:'Web App'});
-    state.link = d.entryPoints.find(e=>e.webApp).webApp.url;
-  });
-  $('out').innerHTML = '<h2>Selesai</h2><p><a target="_blank" rel="noopener"></a></p><p>Simpan link ini. Saat pertama dibuka, Google akan meminta izin akses.</p>';
-  const a = $('out').querySelector('a'); a.href = a.textContent = state.link;
-}
-$('b').onclick = () => {
-  $('b').disabled = true; $('out').textContent = '';
-  const fail = e => { $('out').textContent = 'Gagal: '+e.message+'. Periksa lalu klik tombol lagi.'; $('b').disabled=false; };
+  const S='https://script.googleapis.com/v1/projects';
   try{
-    google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPES,
-      callback:t=>{ if(t.error) return fail(new Error(t.error)); token=t.access_token; install().catch(fail); },
-      error_callback:e=>fail(new Error(e.type))}).requestAccessToken();
-  }catch(e){ fail(e); }
+    const u=await (await fetch('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)',{headers:{Authorization:'Bearer '+token}})).json();
+    let st=read();
+    if(st.user!==u.user?.permissionId)st={user:u.user?.permissionId};
+    if(!st.url){
+      step(1);
+      if(!st.db){st.db=(await api('https://sheets.googleapis.com/v4/spreadsheets',{properties:{title:'DB - Jurnal Mengajar',timeZone:'Asia/Jakarta'}})).spreadsheetId;save(st);}
+      step(2);
+      if(!st.script){st.script=(await api(S,{title:'Jurnal Mengajar'})).scriptId;save(st);}
+      step(3);
+      const manifest={timeZone:'Asia/Jakarta',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
+        oauthScopes:['https://www.googleapis.com/auth/spreadsheets'],webapp:{executeAs:'USER_DEPLOYING',access:'MYSELF'}};
+      await api(`${S}/${st.script}/content`,{files:[
+        {name:'appsscript',type:'JSON',source:JSON.stringify(manifest)},
+        {name:'Code',type:'SERVER_JS',source:$('code').textContent.replace('__DB__',st.db)},
+        {name:'Index',type:'HTML',source:$('ui').textContent.trim().replace('<\\/script>','<\/script>')}]},'PUT');
+      step(4);
+      const v=await api(`${S}/${st.script}/versions`,{description:'v1'});
+      const d=await api(`${S}/${st.script}/deployments`,{versionNumber:v.versionNumber,manifestFileName:'appsscript',description:'v1'});
+      st.url=d.entryPoints.find(e=>e.webApp).webApp.url;save(st);
+    }
+    step(5);
+    const a=document.createElement('a');a.href=st.url;a.target='_blank';a.textContent=st.url;
+    $('msg').replaceChildren('Selesai. Buka lalu setujui izin satu kali: ',a);
+  }catch(e){$('msg').textContent='Gagal: '+e.message+' Periksa lalu klik tombol lagi.';}
+  $('go').disabled=false;
+}
+$('go').onclick=()=>{
+  if(!$('cek').checked)return $('msg').textContent='Nyalakan Apps Script API dulu, lalu centang kotaknya.';
+  if(CLIENT_ID.startsWith('ISI_'))return $('msg').textContent='CLIENT_ID di index.html belum diisi.';
+  if(!window.google)return $('msg').textContent='Layanan login Google belum termuat. Coba lagi.';
+  $('go').disabled=true;step(0);$('msg').textContent='';
+  google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,
+    callback:r=>{if(r.error){$('msg').textContent='Login gagal: '+r.error;$('go').disabled=false;return;}token=r.access_token;install();},
+    error_callback:()=>{$('msg').textContent='Jendela login ditutup atau diblokir.';$('go').disabled=false;}
+  }).requestAccessToken();
 };
 </script></body></html>
