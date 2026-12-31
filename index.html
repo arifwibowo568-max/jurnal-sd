@@ -146,7 +146,7 @@ async function install(){
 }
 $('go').onclick=()=>{
   if(!$('cek').checked)return $('msg').textContent='Nyalakan Apps Script API dulu, lalu centang kotaknya.';
-  if(CLIENT_ID.startsWith('357383613420-3enj6m0qvbtb7ic852si5ro6fecc8ba6.apps.googleusercontent.com'))return $('msg').textContent='CLIENT_ID di index.html belum diisi.';
+  if(CLIENT_ID.startsWith('ISI_'))return $('msg').textContent='CLIENT_ID di index.html belum diisi.';
   if(!window.google)return $('msg').textContent='Layanan login Google belum termuat. Coba lagi.';
   $('go').disabled=true;step(0);$('msg').textContent='';
   google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,
