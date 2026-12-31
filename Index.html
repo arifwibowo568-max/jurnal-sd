@@ -1,0 +1,67 @@
+<!doctype html><html lang="id"><head><base target="_top"><style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#1c2b4a;background:#eef3fb}
+header{background:#1f4e9c;color:#fff;padding:20px 16px;border-bottom:6px solid #f5c542}
+h1{margin:0;font-size:1.5rem}main{max-width:34rem;margin:auto;padding:16px}
+label{display:block;font-weight:700;margin-top:14px}
+input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:4px;border:1px solid #c3d0e8;border-radius:8px;background:#fff;color:inherit}
+button{background:#1f4e9c;color:#fff;font-weight:700;margin-top:18px}button:disabled{opacity:.5}
+img{max-width:100%;border-radius:8px;margin-top:8px}article{background:#fff;border-radius:8px;padding:12px;margin-bottom:10px}
+</style></head><body>
+<header><h1>Jurnal Mengajar SD</h1></header><main>
+<label>Hari/Tanggal<input type="date" id="tgl"></label><div id="hari"></div>
+<label>Kelas<select id="kelas"><option value="">Pilih kelas</option></select></label>
+<label>Mata Pelajaran<input id="mapel" list="dm" placeholder="Pilih atau ketik"></label><datalist id="dm"></datalist>
+<label>Tujuan Pembelajaran<textarea id="tujuan" rows="2"></textarea></label>
+<label>Materi Pembelajaran<textarea id="materi" rows="3"></textarea></label>
+<label>Foto materi<input type="file" id="file" accept="image/*"></label><img id="pratinjau" alt="Pratinjau foto" hidden>
+<label>Kegiatan Pembelajaran<textarea id="kegiatan" rows="4"></textarea></label>
+<label>Keterangan<textarea id="keterangan" rows="2"></textarea></label>
+<button id="simpan">Simpan jurnal</button><p id="msg" role="status"></p>
+<h2>Jurnal terakhir</h2><div id="riwayat"></div></main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, teks) => { const e=document.createElement(tag); e.textContent=teks||''; return e; };
+let foto = '';
+[1,2,3,4,5,6].forEach(n=>$('kelas').append(el('option','Kelas '+n)));
+['Pendidikan Agama dan Budi Pekerti','Pendidikan Pancasila','Bahasa Indonesia','Matematika','IPAS','PJOK','Seni Budaya','Bahasa Inggris','Muatan Lokal'].forEach(m=>$('dm').append(el('option',m)));
+const panjang = v => new Date(v+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const hari = () => $('hari').textContent = $('tgl').value ? panjang($('tgl').value) : '';
+const now = new Date(); $('tgl').value = new Date(now - now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('tgl').onchange = hari; hari();
+
+$('file').onchange = () => {
+  foto=''; $('pratinjau').hidden=true;
+  const f=$('file').files[0]; if(!f) return;
+  const img=new Image();
+  img.onload=()=>{
+    let sisi=800, mutu=.7;
+    do{ const s=Math.min(1,sisi/Math.max(img.width,img.height)), c=document.createElement('canvas');
+      c.width=img.width*s; c.height=img.height*s; c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      foto=c.toDataURL('image/jpeg',mutu); sisi*=.85; mutu=Math.max(.4,mutu-.05);
+    }while(foto.length>48000);
+    $('pratinjau').src=foto; $('pratinjau').hidden=false; URL.revokeObjectURL(img.src);
+  };
+  img.onerror=()=>$('msg').textContent='Foto tidak bisa dibaca. Coba format JPG atau PNG.';
+  img.src=URL.createObjectURL(f);
+};
+function tampil(rows){
+  $('riwayat').replaceChildren(...rows.map(r=>{
+    const a=el('article'); a.append(el('strong',panjang(r[1])+', '+r[2]));
+    [['Mata Pelajaran',3],['Tujuan',4],['Materi',5],['Kegiatan',7],['Keterangan',8]].forEach(([n,i])=>a.append(el('div',n+': '+(r[i]||'-'))));
+    if(r[6].startsWith('data:image/')){ const g=el('img'); g.src=r[6]; g.alt='Foto materi'; a.append(g); }
+    return a; }));
+}
+const gagal = e => { $('simpan').disabled=false; $('msg').textContent='Gagal: '+e.message; };
+$('simpan').onclick=()=>{
+  const d={tanggal:$('tgl').value, foto};
+  ['kelas','mapel','tujuan','materi','kegiatan','keterangan'].forEach(i=>d[i]=$(i).value.trim());
+  if(!d.tanggal||!d.kelas||!d.mapel||!d.tujuan||!d.materi||!d.kegiatan) return $('msg').textContent='Lengkapi semua isian. Keterangan dan foto boleh kosong.';
+  $('simpan').disabled=true; $('msg').textContent='Menyimpan...';
+  google.script.run.withFailureHandler(gagal).withSuccessHandler(r=>{
+    $('simpan').disabled=false; $('msg').textContent='Jurnal tersimpan.';
+    ['tujuan','materi','kegiatan','keterangan','file'].forEach(i=>$(i).value='');
+    foto=''; $('pratinjau').hidden=true; tampil(r);
+  }).simpanJurnal(d);
+};
+google.script.run.withFailureHandler(gagal).withSuccessHandler(tampil).ambilJurnal();
+</script></body></html>
