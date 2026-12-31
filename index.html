@@ -1,0 +1,76 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pemasang Jurnal Mengajar</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f5;--fg:#14282b;--card:#fff;--a:#0f6b63;--line:#cfdcd9}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c1e;--fg:#e6f0ee;--card:#17292c;--a:#3aa89c;--line:#2c4548}}
+body{font:16px/1.6 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:32rem;margin:auto;padding:24px 16px}
+a{color:var(--a)}button{font:inherit;font-weight:700;width:100%;padding:12px;border:0;border-radius:8px;background:var(--a);color:#fff;cursor:pointer}
+button:disabled{opacity:.45}ol#s{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 12px 12px 36px}
+.run{font-weight:700}.ok::after{content:" ✓";color:var(--a)}#out{overflow-wrap:anywhere}label{display:block;margin:16px 0}
+</style></head><body>
+<h1>Pasang Jurnal Mengajar</h1>
+<p>Database dan aplikasi dibuat otomatis di akun Google Anda.</p>
+<label><input type="checkbox" id="c"> Saya sudah menyalakan <a href="https://script.google.com/home/usersettings" target="_blank" rel="noopener">Google Apps Script API</a> (cukup sekali per akun)</label>
+<button id="b" disabled>Login Google dan pasang</button>
+<ol id="s"><li>Login Google</li><li>Membuat database</li><li>Membuat proyek aplikasi</li><li>Mengunggah kode</li><li>Menerbitkan link</li></ol>
+<div id="out" role="status"></div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+// GANTI dengan OAuth Client ID milik Anda (lihat PANDUAN.md)
+const CLIENT_ID = '357383613420-3enj6m0qvbtb7ic852si5ro6fecc8ba6.apps.googleusercontent.com';
+const SCOPES = ['drive.file','script.projects','script.deployments'].map(s=>'https://www.googleapis.com/auth/'+s).join(' ');
+const API = 'https://script.googleapis.com/v1/projects';
+const $ = id => document.getElementById(id), li = document.querySelectorAll('#s li');
+let token; const state = {}; // disimpan agar "coba lagi" tidak membuat file ganda
+const masalah = location.protocol === 'file:' ? 'Halaman ini dibuka langsung dari komputer. Buka lewat alamat hosting (https://...) atau http://localhost.'
+  : CLIENT_ID.startsWith('ISI_') ? 'Client ID belum diisi di index.html. Lihat PANDUAN.md.' : '';
+$('out').textContent = masalah;
+$('c').onchange = () => $('b').disabled = !$('c').checked || !!masalah;
+
+async function api(url, method, body){
+  const r = await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j = await r.json();
+  if(!r.ok) throw new Error(j.error.message);
+  return j;
+}
+async function file(path){
+  const r = await fetch(path); if(!r.ok) throw new Error('File '+path+' tidak ditemukan'); return r.text();
+}
+async function step(i, fn){ li[i].className='run'; await fn(); li[i].className='ok'; }
+
+async function install(){
+  await step(0, async()=>{});
+  await step(1, async()=>{
+    state.sheet ||= await api('https://sheets.googleapis.com/v4/spreadsheets','POST',{properties:{title:'DB - Jurnal Mengajar',timeZone:'Asia/Jakarta'}});
+  });
+  await step(2, async()=>{
+    state.project ||= await api(API,'POST',{title:'Jurnal Mengajar',parentId:state.sheet.spreadsheetId});
+  });
+  const url = API+'/'+state.project?.scriptId;
+  await step(3, async()=>{
+    const manifest = {timeZone:'Asia/Jakarta',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
+      oauthScopes:['https://www.googleapis.com/auth/spreadsheets.currentonly'],
+      webapp:{executeAs:'USER_DEPLOYING',access:'MYSELF'}};
+    await api(url+'/content','PUT',{files:[
+      {name:'appsscript',type:'JSON',source:JSON.stringify(manifest)},
+      {name:'Code',type:'SERVER_JS',source:await file('app/Code.gs')},
+      {name:'Index',type:'HTML',source:await file('app/Index.html')}]});
+  });
+  await step(4, async()=>{
+    const v = await api(url+'/versions','POST',{description:'Versi awal'});
+    const d = await api(url+'/deployments','POST',{versionNumber:v.versionNumber,manifestFileName:'appsscript',description:'Web App'});
+    state.link = d.entryPoints.find(e=>e.webApp).webApp.url;
+  });
+  $('out').innerHTML = '<h2>Selesai</h2><p><a target="_blank" rel="noopener"></a></p><p>Simpan link ini. Saat pertama dibuka, Google akan meminta izin akses.</p>';
+  const a = $('out').querySelector('a'); a.href = a.textContent = state.link;
+}
+$('b').onclick = () => {
+  $('b').disabled = true; $('out').textContent = '';
+  const fail = e => { $('out').textContent = 'Gagal: '+e.message+'. Periksa lalu klik tombol lagi.'; $('b').disabled=false; };
+  try{
+    google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPES,
+      callback:t=>{ if(t.error) return fail(new Error(t.error)); token=t.access_token; install().catch(fail); },
+      error_callback:e=>fail(new Error(e.type))}).requestAccessToken();
+  }catch(e){ fail(e); }
+};
+</script></body></html>
